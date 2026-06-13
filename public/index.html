@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Search Visibility Audit</title>
+  <style>
+    body { font: 15px/1.5 -apple-system, system-ui, sans-serif; max-width: 760px; margin: 36px auto; padding: 0 16px; color: #111; }
+    input, textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
+    label { font-weight: 600; display: block; margin: 12px 0 4px; }
+    button { font: inherit; margin-top: 12px; padding: 9px 16px; border-radius: 8px; border: 1px solid #111; background: #111; color: #fff; cursor: pointer; }
+    .big { font-size: 34px; font-weight: 800; }
+    table { border-collapse: collapse; width: 100%; margin-top: 12px; font-size: 14px; }
+    th, td { border: 1px solid #eee; padding: 6px 8px; text-align: left; }
+    .muted { color: #777; } .bar { height: 10px; background: #111; border-radius: 5px; }
+  </style>
+</head>
+<body>
+  <h1>AI Search Visibility Audit</h1>
+  <p class="muted">See how often ChatGPT/Claude mention your brand vs competitors — and which prompts you're invisible for.</p>
+  <label>Your brand</label>
+  <input id="brand" placeholder="Acme CRM" />
+  <label>Competitors (comma-separated)</label>
+  <input id="competitors" placeholder="HubSpot, Pipedrive, Close" />
+  <label>Prompts (one per line)</label>
+  <textarea id="prompts" rows="5" placeholder="best CRM for startups&#10;affordable CRM for small sales teams&#10;CRM with the simplest setup"></textarea>
+  <button id="go">Run audit</button>
+  <div id="out"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    $("go").addEventListener("click", async () => {
+      $("out").innerHTML = "<p class='muted'>querying models…</p>";
+      const body = {
+        brand: $("brand").value,
+        competitors: $("competitors").value.split(",").map(s=>s.trim()).filter(Boolean),
+        prompts: $("prompts").value.split("\n").map(s=>s.trim()).filter(Boolean),
+      };
+      const r = await fetch("/api/audit", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify(body) });
+      const d = await r.json();
+      if (d.error) { $("out").innerHTML = d.error; return; }
+      const rows = [d.brand, ...d.competitors].map(e =>
+        `<tr><td>${e.term===body.brand?"<b>"+e.term+" (you)</b>":e.term}</td><td>${e.mentions}</td><td>${Math.round(e.rate*100)}%<div class="bar" style="width:${Math.round(e.rate*100)}%"></div></td></tr>`).join("");
+      $("out").innerHTML = `
+        <p class="big">${Math.round(d.shareOfVoice*100)}% <span class="muted" style="font-size:16px">share of voice</span></p>
+        ${d.mock?'<p class="muted">Demo data — set OPENAI_API_KEY / ANTHROPIC_API_KEY for real results.</p>':''}
+        <table><tr><th>Brand</th><th>Mentions</th><th>Mention rate</th></tr>${rows}</table>
+        <p><b>You're invisible for:</b> ${d.missingPrompts.length? d.missingPrompts.map(p=>`“${p}”`).join("; ") : "none — nice 🎉"}</p>`;
+    });
+  </script>
+</body>
+</html>
